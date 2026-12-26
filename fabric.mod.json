@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "serverswitcher",
+  "version": "1.0.0",
+  "name": "FeeServerSwitcher",
+  "description": "Switch to any server in your list from the Esc menu.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.fee.serverswitcher.ServerSwitcher"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "icon": "assets/serverswitcher/icon.png"
+}

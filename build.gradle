@@ -3,7 +3,7 @@ plugins {
 }
 
 version = '1.0.0'
-group = 'com.shahzaib'
+group = 'com.fee'
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.11'
