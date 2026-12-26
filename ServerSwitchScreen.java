@@ -1,6 +1,7 @@
 package com.fee.serverswitcher;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,13 +18,19 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.multiplayer.ServerStatusPinger;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.network.EventLoopGroupHolder;
+import net.minecraft.util.Util;
 
 public class ServerSwitchScreen extends Screen {
     private final Screen parent;
     private final List<FaviconTexture> icons = new ArrayList<>();
     private Rows rows;
     private Button joinButton;
+    private final ServerStatusPinger pinger = new ServerStatusPinger();
+    private final List<ServerData> shown = new ArrayList<>();
+    private int ticks = 0;
 
     public ServerSwitchScreen(Screen parent) {
         super(Component.literal("Switch Server"));
@@ -37,9 +44,12 @@ public class ServerSwitchScreen extends Screen {
         servers.load();
 
         rows = addRenderableWidget(new Rows());
+        shown.clear();
         for (int i = 0; i < servers.size(); i++) {
+            shown.add(servers.get(i));
             rows.add(new Row(servers.get(i)));
         }
+        pingAll();
 
         joinButton = addRenderableWidget(Button.builder(Component.literal("Join Server"), b -> {
                 if (rows.getSelected() != null) join(rows.getSelected().server);
@@ -49,6 +59,28 @@ public class ServerSwitchScreen extends Screen {
             .bounds(width / 2 - 50, height - 42, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Back"), b -> onClose())
             .bounds(width / 2 + 54, height - 42, 100, 20).build());
+    }
+
+    private void pingAll() {
+        pinger.removeAll();
+        ticks = 0;
+        var network = EventLoopGroupHolder.remote(minecraft.options.useNativeTransport());
+        for (ServerData server : shown) {
+            // Off the game thread, because looking up an address can stall
+            Util.nonCriticalIoPool().execute(() -> {
+                try {
+                    pinger.pingServer(server, () -> {}, () -> {}, network);
+                } catch (UnknownHostException | RuntimeException e) {
+                    server.status = Component.literal("offline");
+                }
+            });
+        }
+    }
+
+    @Override
+    public void tick() {
+        pinger.tick();
+        if (++ticks >= 300) pingAll(); // every 15 seconds
     }
 
     private void join(ServerData server) {
@@ -85,6 +117,7 @@ public class ServerSwitchScreen extends Screen {
 
     @Override
     public void removed() {
+        pinger.removeAll();
         releaseIcons();
     }
 
@@ -138,6 +171,17 @@ public class ServerSwitchScreen extends Screen {
             }
             graphics.drawString(font, server.name, x + 36, y + 4, 0xFFFFFFFF);
             graphics.drawString(font, server.ip, x + 36, y + 18, 0xFFAAAAAA);
+            if (server.status != null) {
+                int right = x + getContentWidth() - 4;
+                graphics.drawString(font, server.status, right - font.width(server.status), y + 4, 0xFFAAAAAA);
+            }
+            if (hovered) {
+                // Servers choose which names to send; many send none or only some
+                List<Component> names = server.playerList;
+                if (names != null && !names.isEmpty()) {
+                    graphics.setComponentTooltipForNextFrame(font, names, mouseX, mouseY);
+                }
+            }
         }
 
         @Override
